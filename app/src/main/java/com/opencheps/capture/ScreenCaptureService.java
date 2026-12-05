@@ -235,10 +235,12 @@ public class ScreenCaptureService extends Service {
 
             if (board == null) {
                 lostBoardCount++;
-                if (lostBoardCount < LOST_BOARD_THRESHOLD) {
-                    if (lostBoardCount == 1) panelStatus("Looking for board…");
-                    return;
+                if (lostBoardCount == 1) {
+                    clearUntrustedHints();
+                    OverlayService.clearAll();
+                    panelStatus("Looking for board…");
                 }
+                if (lostBoardCount < LOST_BOARD_THRESHOLD) return;
                 panelStatus("Board lost (" + lostBoardCount + ")");
                 OverlayService.clearAll();
                 return;
@@ -249,6 +251,7 @@ public class ScreenCaptureService extends Service {
             OverlayService.setBoardBounds(screenBounds);
 
             if (!engineReady) {
+                clearUntrustedHints();
                 panelStatus("Board found · waiting for engine");
                 return;
             }
@@ -256,6 +259,7 @@ public class ScreenCaptureService extends Service {
             if (!classifier.isTrained()) {
                 boolean ok = classifier.tryBootstrap(bmp, board);
                 if (!ok) {
+                    clearUntrustedHints();
                     panelStatus("Show STARTING position to calibrate");
                     OverlayService.setBoardFrameColor(0x66FFB300);
                     return;
@@ -263,6 +267,7 @@ public class ScreenCaptureService extends Service {
                 Side detected = classifier.bootstrapSide();
                 if (detected != userSide) {
                     classifier.reset();
+                    clearUntrustedHints();
                     panelStatus("Board shows " + detected + " — flip or change colour");
                     OverlayService.setBoardFrameColor(0x66D32F2F);
                     return;
@@ -282,7 +287,11 @@ public class ScreenCaptureService extends Service {
             }
 
             char[][] grid = classifier.classifyBoard(bmp, board);
-            if (grid == null) return;
+            if (grid == null) {
+                clearUntrustedHints();
+                panelStatus("Reading position…");
+                return;
+            }
 
             grid = repairWithMoveLogic(confirmedGrid, grid);
 
@@ -306,12 +315,14 @@ public class ScreenCaptureService extends Service {
             if (!gridsEqual(grid, candidateGrid)) {
                 candidateGrid = grid;
                 candidateRepeats = 1;
+                clearUntrustedHints();
                 panelStatus("Saw change…");
                 return;
             }
             candidateRepeats++;
 
             if (candidateRepeats < 2) {
+                clearUntrustedHints();
                 panelStatus("Saw change… confirming");
                 return;
             }
@@ -321,6 +332,7 @@ public class ScreenCaptureService extends Service {
                     + " changes=" + m.changeCount);
 
             if (m.kind == MoveAnalyzer.Kind.UNKNOWN || m.mover == null) {
+                clearUntrustedHints();
                 if (candidateRepeats >= 5) {
                     char[][] forced = forceValidGrid(grid);
                     if (forced != null) {
@@ -343,6 +355,7 @@ public class ScreenCaptureService extends Service {
             FenBuilder.Validation v = FenBuilder.validate(
                     classifier.bootstrapSide() == Side.BLACK ? FenBuilder.flip(grid) : grid);
             if (!v.ok) {
+                clearUntrustedHints();
                 panelStatus("Position invalid (" + v.reason + ") · keeping previous");
                 return;
             }
@@ -533,6 +546,16 @@ public class ScreenCaptureService extends Service {
                 Math.round(board.top  * capToScreenY),
                 Math.round((board.left + board.side) * capToScreenX),
                 Math.round((board.top  + board.side) * capToScreenY));
+    }
+
+    // Never leave a recommendation from an older or unverified position visible.
+    // Clearing lastEngineFen makes the engine recompute once a stable position returns.
+    private void clearUntrustedHints() {
+        OverlayService.clearArrowsOnly();
+        currentArrows.clear();
+        lastEngineFen = "";
+        lastDisplayedArrowFen = "";
+        panelEval("");
     }
 
     private void panelStatus(String s) {
