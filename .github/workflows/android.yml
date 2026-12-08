@@ -75,7 +75,15 @@ jobs:
 
       - name: List APKs
         run: find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
-
+      
+      - name: Verify APK integrity
+        run: |
+          set -euo pipefail
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            echo "Checking $apk"
+            unzip -t "$apk"
+          done
+          
       - name: Upload arm64 APK
         uses: actions/upload-artifact@v4
         with:
