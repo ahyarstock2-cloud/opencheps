@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.view.View;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @SuppressLint("ViewConstructor")
@@ -19,23 +18,32 @@ public class ArrowOverlayView extends View {
         public final int color;
         public final float widthPx;
         public final String label;
+
         public Arrow(float sx, float sy, float ex, float ey,
                      int color, float widthPx, String label) {
-            this.sx = sx; this.sy = sy; this.ex = ex; this.ey = ey;
-            this.color = color; this.widthPx = widthPx; this.label = label;
+            this.sx = sx;
+            this.sy = sy;
+            this.ex = ex;
+            this.ey = ey;
+            this.color = color;
+            this.widthPx = widthPx;
+            this.label = label;
         }
     }
 
-    private final List<Arrow> arrows = new ArrayList<>();
-    private Rect boardBounds;
-    private int boardFrameColor = 0x6600C853;
+    // Publish a complete immutable-by-convention snapshot in one assignment.
+    // This prevents onDraw() from observing the list halfway through clear/addAll.
+    private volatile Arrow[] arrows = new Arrow[0];
+    private volatile Rect boardBounds;
+    private volatile int boardFrameColor = 0x6600C853;
+
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint head   = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint frame  = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint label  = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint labelBg= new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path  headPath = new Path();
+    private final Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path headPath = new Path();
 
     public ArrowOverlayView(Context ctx) {
         super(ctx);
@@ -55,13 +63,15 @@ public class ArrowOverlayView extends View {
     }
 
     public void setArrows(List<Arrow> a) {
-        arrows.clear();
-        if (a != null) arrows.addAll(a);
+        Arrow[] next = (a == null || a.isEmpty())
+                ? new Arrow[0]
+                : a.toArray(new Arrow[a.size()]);
+        arrows = next;
         postInvalidate();
     }
 
     public void setBoardBounds(Rect r) {
-        boardBounds = r;
+        boardBounds = r == null ? null : new Rect(r);
         postInvalidate();
     }
 
@@ -71,22 +81,29 @@ public class ArrowOverlayView extends View {
     }
 
     public void clearArrowsOnly() {
-        arrows.clear();
+        arrows = new Arrow[0];
         postInvalidate();
     }
 
     public void clearAll() {
-        arrows.clear();
+        arrows = new Arrow[0];
         boardBounds = null;
         postInvalidate();
     }
 
-    @Override protected void onDraw(Canvas c) {
-        if (boardBounds != null) {
+    @Override
+    protected void onDraw(Canvas c) {
+        super.onDraw(c);
+
+        Rect boundsSnapshot = boardBounds;
+        if (boundsSnapshot != null) {
             frame.setColor(boardFrameColor);
-            c.drawRect(boardBounds, frame);
+            c.drawRect(boundsSnapshot, frame);
         }
-        for (Arrow a : arrows) {
+
+        // Read the published snapshot once for this frame.
+        Arrow[] snapshot = arrows;
+        for (Arrow a : snapshot) {
             shadow.setStrokeWidth(a.widthPx + 6f);
             stroke.setStrokeWidth(a.widthPx);
             stroke.setColor(a.color);
@@ -113,7 +130,8 @@ public class ArrowOverlayView extends View {
                 float tx = (a.sx + a.ex) / 2f;
                 float ty = (a.sy + a.ey) / 2f;
                 float w = label.measureText(a.label) + 18f;
-                c.drawRoundRect(tx - w / 2, ty - 24, tx + w / 2, ty + 14, 10f, 10f, labelBg);
+                c.drawRoundRect(tx - w / 2, ty - 24, tx + w / 2,
+                        ty + 14, 10f, 10f, labelBg);
                 c.drawText(a.label, tx - (w - 18f) / 2f, ty + 8f, label);
             }
         }
