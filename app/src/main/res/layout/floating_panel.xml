@@ -28,9 +28,9 @@
             android:layout_height="wrap_content">
             <TextView
                 android:id="@+id/panelTitle"
-                android:text="OpenCheps"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:text="DONGHIVE ENGINE"
+                android:textColor="#FF66E9AD"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"/>
